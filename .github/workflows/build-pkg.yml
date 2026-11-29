@@ -44,3 +44,13 @@ jobs:
           name: PS4-LIVE-PKG
           path: "*.pkg"
           if-no-files-found: error
+      - name: Disponibilizar diagnostico
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-LIVE-DEBUG
+          path: |
+            eboot.bin
+            build/ps4live.elf
+            pkg.gp4
+            sce_sys/param.sfo
+          if-no-files-found: error
