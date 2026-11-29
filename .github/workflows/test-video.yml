@@ -1,0 +1,225 @@
+name: PS4 LIVE - Video Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Instalar dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld make python3-pil
+
+      - name: Baixar OpenOrbis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/openorbis
+          gh release download v0.5.4 \
+            --repo OpenOrbis/OpenOrbis-PS4-Toolchain \
+            --pattern '*.tar.gz' \
+            --dir /tmp/openorbis
+
+          for file in /tmp/openorbis/*.tar.gz; do
+            tar -xzf "$file" -C /tmp/openorbis
+          done
+
+          TOOL=$(find /tmp/openorbis -name link.x -print -quit)
+          test -n "$TOOL"
+          echo "OO_PS4_TOOLCHAIN=$(dirname "$TOOL")" >> "$GITHUB_ENV"
+
+      - name: Criar quadros de teste
+        run: |
+          cd "$OO_PS4_TOOLCHAIN/samples/networking/networking"
+
+          python3 <<'PY'
+          from PIL import Image, ImageDraw
+          import io
+
+          with open("frames.h", "w") as f:
+              f.write("#pragma once\n")
+              for i in range(24):
+                  img = Image.new("RGB", (320, 180), (18, 10, 30))
+                  d = ImageDraw.Draw(img)
+                  d.rectangle((0, 0, 319, 30), fill=(100, 40, 190))
+                  d.text((12, 10), "PS4 LIVE V0.6", fill="white")
+                  x = 10 + i * 11
+                  d.rectangle((x, 65, x+45, 110), fill=(180, 90, 255))
+                  d.text((12, 145), "VIDEO TEST - FRAME " + str(i), fill="white")
+                  b = io.BytesIO()
+                  img.save(b, format="JPEG", quality=75)
+                  data = b.getvalue()
+                  f.write("static const unsigned char frame%d[] = {%s};\n" % (i, ",".join(map(str,data))))
+
+              f.write("static const unsigned char* frames[] = {")
+              f.write(",".join("frame%d" % i for i in range(24)))
+              f.write("};\n")
+              f.write("static const unsigned int sizes[] = {")
+              f.write(",".join("sizeof(frame%d)" % i for i in range(24)))
+              f.write("};\n")
+          PY
+
+      - name: Criar servidor de video
+        run: |
+          cat > "$OO_PS4_TOOLCHAIN/samples/networking/networking/main.cpp" <<'CPP'
+          #include <stdio.h>
+          #include <string.h>
+          #include <unistd.h>
+          #include <signal.h>
+          #include <sys/socket.h>
+          #include <sys/time.h>
+          #include <netinet/in.h>
+          #include <arpa/inet.h>
+          #include <sstream>
+
+          #include "../../_common/log.h"
+          #include "frames.h"
+
+          std::stringstream debugLogStream;
+
+          bool sendAll(int fd, const void* data, size_t len)
+          {
+              const char* p = (const char*)data;
+
+              while (len > 0)
+              {
+                  int n = send(fd, p, len, 0);
+                  if (n <= 0) return false;
+                  p += n;
+                  len -= n;
+              }
+
+              return true;
+          }
+
+          int main()
+          {
+              signal(SIGPIPE, SIG_IGN);
+
+              int server = socket(AF_INET, SOCK_STREAM, 0);
+              if (server < 0) return 1;
+
+              int opt = 1;
+              setsockopt(server, SOL_SOCKET, SO_REUSEADDR,
+                         &opt, sizeof(opt));
+
+              sockaddr_in addr;
+              memset(&addr, 0, sizeof(addr));
+
+              addr.sin_family = AF_INET;
+              addr.sin_port = htons(9026);
+              addr.sin_addr.s_addr = htonl(INADDR_ANY);
+
+              if (bind(server, (sockaddr*)&addr,
+                       sizeof(addr)) != 0)
+                  return 1;
+
+              if (listen(server, 5) != 0)
+                  return 1;
+
+              for (;;)
+              {
+                  int client = accept(server, NULL, NULL);
+                  if (client < 0) continue;
+
+                  struct timeval timeout;
+                  timeout.tv_sec = 3;
+                  timeout.tv_usec = 0;
+
+                  setsockopt(client, SOL_SOCKET, SO_RCVTIMEO,
+                             &timeout, sizeof(timeout));
+
+                  setsockopt(client, SOL_SOCKET, SO_SNDTIMEO,
+                             &timeout, sizeof(timeout));
+
+                  char req[2048] = {};
+                  int n = recv(client, req, sizeof(req)-1, 0);
+
+                  if (n <= 0)
+                  {
+                      close(client);
+                      continue;
+                  }
+
+                  if (strncmp(req, "GET /stream ", 12) == 0)
+                  {
+                      const char header[] =
+                          "HTTP/1.1 200 OK\r\n"
+                          "Content-Type: multipart/x-mixed-replace; boundary=frame\r\n"
+                          "Cache-Control: no-cache\r\n"
+                          "Connection: close\r\n\r\n";
+
+                      bool ok = sendAll(client, header, strlen(header));
+                      int i = 0;
+
+                      while (ok)
+                      {
+                          char part[256];
+
+                          snprintf(part, sizeof(part),
+                              "--frame\r\n"
+                              "Content-Type: image/jpeg\r\n"
+                              "Content-Length: %u\r\n\r\n",
+                              sizes[i]);
+
+                          ok = sendAll(client, part, strlen(part))
+                            && sendAll(client, frames[i], sizes[i])
+                            && sendAll(client, "\r\n", 2);
+
+                          i = (i + 1) % 24;
+                          usleep(100000);
+                      }
+                  }
+                  else
+                  {
+                      const char body[] =
+                          "<html><head>"
+                          "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                          "</head>"
+                          "<body style='background:#120a1e;color:white;"
+                          "font-family:Arial;text-align:center;padding:20px'>"
+                          "<h1 style='color:#b678ff'>PS4 LIVE</h1>"
+                          "<h3>VIDEO TEST V0.6</h3>"
+                          "<img src='/stream' style='width:100%;max-width:640px'>"
+                          "<p>Teste de quadros MJPEG</p>"
+                          "<p>Gameplay ainda indisponivel</p>"
+                          "</body></html>";
+
+                      char header[512];
+
+                      snprintf(header, sizeof(header),
+                          "HTTP/1.1 200 OK\r\n"
+                          "Content-Type: text/html\r\n"
+                          "Content-Length: %zu\r\n"
+                          "Connection: close\r\n\r\n",
+                          strlen(body));
+
+                      sendAll(client, header, strlen(header));
+                      sendAll(client, body, strlen(body));
+                  }
+
+                  close(client);
+              }
+          }
+          CPP
+
+      - name: Compilar Video Test
+        run: |
+          cd "$OO_PS4_TOOLCHAIN/samples/networking"
+          make TITLE="PS4 LIVE Video Test" \
+            TITLE_ID=PLIV00006 \
+            CONTENT_ID=IV0000-PLIV00006_00-PS4LIVEVIDEO0001 \
+            VERSION=01.00
+
+      - name: Disponibilizar PKG
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-LIVE-VIDEO-TEST
+          path: /tmp/openorbis/**/samples/networking/**/*.pkg
+          if-no-files-found: error
