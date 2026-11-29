@@ -1,0 +1,147 @@
+name: PS4 LIVE - Network Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Instalar dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld make
+
+      - name: Baixar OpenOrbis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/openorbis
+          gh release download v0.5.4 \
+            --repo OpenOrbis/OpenOrbis-PS4-Toolchain \
+            --pattern '*.tar.gz' \
+            --dir /tmp/openorbis
+
+          for file in /tmp/openorbis/*.tar.gz; do
+            tar -xzf "$file" -C /tmp/openorbis
+          done
+
+          TOOL=$(find /tmp/openorbis -name link.x -print -quit)
+          test -n "$TOOL"
+          echo "OO_PS4_TOOLCHAIN=$(dirname "$TOOL")" >> "$GITHUB_ENV"
+
+      - name: Criar servidor HTTP
+        run: |
+          cat > "$OO_PS4_TOOLCHAIN/samples/networking/networking/main.cpp" <<'CPP'
+          #include <stdio.h>
+          #include <string.h>
+          #include <unistd.h>
+          #include <errno.h>
+          #include <netinet/in.h>
+          #include <sys/socket.h>
+          #include <arpa/inet.h>
+          #include "../../_common/log.h"
+
+          std::stringstream debugLogStream;
+
+          int main()
+          {
+              int server = socket(AF_INET, SOCK_STREAM, 0);
+              if (server < 0) return 1;
+
+              int opt = 1;
+              setsockopt(server, SOL_SOCKET, SO_REUSEADDR,
+                         &opt, sizeof(opt));
+
+              sockaddr_in addr;
+              memset(&addr, 0, sizeof(addr));
+
+              addr.sin_family = AF_INET;
+              addr.sin_port = htons(9025);
+              addr.sin_addr.s_addr = htonl(INADDR_ANY);
+
+              if (bind(server, (sockaddr*)&addr,
+                       sizeof(addr)) != 0)
+              {
+                  close(server);
+                  return 1;
+              }
+
+              if (listen(server, 5) != 0)
+              {
+                  close(server);
+                  return 1;
+              }
+
+              const char body[] =
+                  "<html><head>"
+                  "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                  "<title>PS4 LIVE</title>"
+                  "</head>"
+                  "<body style='background:#100b19;color:white;"
+                  "font-family:Arial;text-align:center;padding:40px'>"
+                  "<h1 style='color:#b678ff'>PS4 LIVE</h1>"
+                  "<h2>PS4 CONECTADO</h2>"
+                  "<p>Servidor HTTP funcionando!</p>"
+                  "<p>Captura ainda indisponivel.</p>"
+                  "</body></html>";
+
+              char response[2048];
+
+              snprintf(response, sizeof(response),
+                  "HTTP/1.1 200 OK\r\n"
+                  "Content-Type: text/html; charset=utf-8\r\n"
+                  "Content-Length: %zu\r\n"
+                  "Connection: close\r\n\r\n%s",
+                  strlen(body), body);
+
+              for (;;)
+              {
+                  int client = accept(server, NULL, NULL);
+                  if (client < 0) continue;
+
+                  timeval timeout;
+                  timeout.tv_sec = 3;
+                  timeout.tv_usec = 0;
+
+                  setsockopt(client, SOL_SOCKET, SO_RCVTIMEO,
+                             &timeout, sizeof(timeout));
+
+                  char request[2048];
+                  int received = recv(client, request,
+                                      sizeof(request), 0);
+
+                  if (received > 0)
+                  {
+                      size_t sent = 0;
+                      size_t total = strlen(response);
+
+                      while (sent < total)
+                      {
+                          int n = send(client, response + sent,
+                                       total - sent, 0);
+                          if (n <= 0) break;
+                          sent += n;
+                      }
+                  }
+
+                  close(client);
+              }
+          }
+          CPP
+
+      - name: Compilar servidor
+        run: |
+          cd "$OO_PS4_TOOLCHAIN/samples/networking"
+          make
+
+      - name: Disponibilizar PKG
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-LIVE-NETWORK-TEST
+          path: /tmp/openorbis/**/samples/networking/**/*.pkg
+          if-no-files-found: error
