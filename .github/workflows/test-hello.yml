@@ -1,0 +1,41 @@
+name: OpenOrbis - Test Hello World
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Instalar dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld make
+
+      - name: Baixar OpenOrbis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/openorbis
+          gh release download v0.5.4 \
+            --repo OpenOrbis/OpenOrbis-PS4-Toolchain \
+            --pattern '*.tar.gz' \
+            --dir /tmp/openorbis
+
+          for file in /tmp/openorbis/*.tar.gz; do
+            tar -xzf "$file" -C /tmp/openorbis
+          done
+
+          TOOL=$(find /tmp/openorbis -name link.x -print -quit)
+          test -n "$TOOL"
+          echo "OO_PS4_TOOLCHAIN=$(dirname "$TOOL")" >> "$GITHUB_ENV"
+
+      - name: Localizar exemplos oficiais
+        run: |
+          git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git /tmp/source
+          find /tmp/source /tmp/openorbis -iname '*hello*'
+          find /tmp/source /tmp/openorbis -iname 'Makefile'
