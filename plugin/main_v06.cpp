@@ -1,14 +1,14 @@
+#include <stdio.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <string.h>
+
 #define sceVideoOutRegisterBuffers_hook register_v05_hook
 #define plugin_load plugin_load_v05
 #define plugin_unload plugin_unload_v05
 #define g_pluginVersion g_pluginVersion_v05
 #define g_pluginDesc g_pluginDesc_v05
 #define snprintf snprintf_v06
-
-#include <stdio.h>
-#include <stdarg.h>
-#include <stdint.h>
-#include <string.h>
 
 static uint32_t imageWidth = 0;
 static uint32_t imageHeight = 0;
@@ -58,7 +58,8 @@ static int snprintf_v06(
                 __atomic_load_n(&imageTiling,
                     __ATOMIC_RELAXED));
 
-            result = used + extra;
+            if (extra >= 0)
+                result = used + extra;
         }
 
         char *version = strstr(dst, "V0.5");
