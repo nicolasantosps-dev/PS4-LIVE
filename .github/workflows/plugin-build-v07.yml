@@ -1,0 +1,63 @@
+name: PS4 LIVE - PRX V07
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Baixar projeto
+        uses: actions/checkout@v4
+
+      - name: Instalar dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm lld make curl git
+
+      - name: Baixar OpenOrbis
+        run: |
+          curl -fL https://github.com/illusion0001/OpenOrbis-PS4-Toolchain/releases/latest/download/toolchain.tar.gz | tar xz
+          echo "OO_PS4_TOOLCHAIN=$GITHUB_WORKSPACE/OpenOrbis/PS4Toolchain" >> "$GITHUB_ENV"
+
+      - name: Baixar GoldHEN SDK
+        run: |
+          git clone https://github.com/GoldHEN/GoldHEN_Plugins_SDK.git sdk
+          echo "GOLDHEN_SDK=$GITHUB_WORKSPACE/sdk" >> "$GITHUB_ENV"
+
+      - name: Compilar SDK
+        run: |
+          cd sdk
+          make
+          make install
+
+      - name: Baixar modelo oficial
+        run: |
+          git clone https://github.com/GoldHEN/GoldHEN_Plugins_Repository.git plugins
+
+      - name: Preparar PS4 LIVE V07
+        run: |
+          cd plugins/plugin_src
+          cp -r plugin_template ps4_live
+          rm -f ps4_live/source/main.c
+          cp "$GITHUB_WORKSPACE/plugin/main_v07.cpp" ps4_live/source/main.c
+          sed -i 's/ -lkernel/ -lkernel -lSceNet -lSceGnmDriver -lSceVideoOut/' ps4_live/Makefile
+
+      - name: Compilar PRX
+        run: |
+          cd plugins
+          mkdir -p bin/plugins/prx_final
+          mkdir -p bin/plugins/elf_final
+          cd plugin_src/ps4_live
+          make
+
+      - name: Disponibilizar PRX
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-LIVE-PRX-V07
+          path: plugins/bin/plugins/prx_final/ps4_live.prx
+          if-no-files-found: error
