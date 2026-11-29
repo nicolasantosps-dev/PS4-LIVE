@@ -63,3 +63,10 @@ $(CONTENT_ID).pkg: pkg.gp4
 
 clean:
 	rm -rf $(BUILD) eboot.bin pkg.gp4 $(CONTENT_ID).pkg sce_sys/param.sfo
+sce_sys:
+	mkdir -p sce_sys
+
+sce_sys/icon0.png: icon0.png | sce_sys
+	cp $< $@
+
+sce_sys/param.sfo: | sce_sys
