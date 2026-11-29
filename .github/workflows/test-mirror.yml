@@ -142,6 +142,13 @@ jobs:
               'Imagem sincronizada com o PS4'
           )
 
+          graphics = root / "samples/_common/graphics.cpp"
+
+          if not graphics.is_file():
+              raise RuntimeError("graphics.cpp nao encontrado")
+
+          code += '\n#include "../../_common/graphics.cpp"\n'
+
           assert 'drawTV();' in code
           assert '#define PORT 9028' in code
 
@@ -156,6 +163,8 @@ jobs:
                       lines[i] += " -lSceVideoOut"
 
           makefile.write_text("\n".join(lines) + "\n")
+
+          print("Implementacao grafica adicionada.")
           PY
 
       - name: Compilar Mirror Test
