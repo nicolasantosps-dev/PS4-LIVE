@@ -43,7 +43,7 @@ $(OBJ): src/main.cpp | $(BUILD)
 
 eboot.bin: $(OBJ)
 	$(LD) $(BUILD)/*.o -o $(BUILD)/ps4live.elf $(LDFLAGS)
-	$(BIN)/create-fself -in=$(BUILD)/ps4live.elf -out=eboot.bin --eboot "$@" --paid 0x3800000000000011
+		$(BIN)/create-fself -in=$(BUILD)/ps4live.elf -out=$(BUILD)/ps4live.oelf --eboot "$@" --paid 0x3800000000000011
 
 sce_sys/param.sfo:
 	$(BIN)/PkgTool.Core sfo_new $@
