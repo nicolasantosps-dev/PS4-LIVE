@@ -1,4 +1,4 @@
-name: OpenOrbis - Test Graphics
+name: PS4 LIVE - Graphics Build
 
 on:
   workflow_dispatch:
@@ -11,6 +11,9 @@ jobs:
     runs-on: ubuntu-22.04
 
     steps:
+      - name: Baixar projeto
+        uses: actions/checkout@v4
+
       - name: Instalar dependencias
         run: |
           sudo apt-get update
@@ -34,14 +37,18 @@ jobs:
           test -n "$TOOL"
           echo "OO_PS4_TOOLCHAIN=$(dirname "$TOOL")" >> "$GITHUB_ENV"
 
-      - name: Compilar Graphics
+      - name: Adicionar interface PS4 LIVE
+        run: |
+          cp src/main.cpp "$OO_PS4_TOOLCHAIN/samples/graphics/graphics/main.cpp"
+
+      - name: Compilar PS4 LIVE
         run: |
           cd "$OO_PS4_TOOLCHAIN/samples/graphics"
           make
 
-      - name: Disponibilizar Graphics
+      - name: Disponibilizar PKG
         uses: actions/upload-artifact@v4
         with:
-          name: GRAPHICS-TEST-PKG
+          name: PS4-LIVE-V02
           path: /tmp/openorbis/**/samples/graphics/**/*.pkg
           if-no-files-found: error
