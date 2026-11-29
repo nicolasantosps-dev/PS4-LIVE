@@ -45,7 +45,8 @@ jobs:
           cp -r plugin_template ps4_live
           rm -f ps4_live/source/main.c
           cp "$GITHUB_WORKSPACE/plugin/main_v06.cpp" ps4_live/source/main.c
-          cp "$GITHUB_WORKSPACE/plugin/main_v05.cpp" ps4_live/source/main_v05.cpp
+          cp "$GITHUB_WORKSPACE/plugin/main_v05.cpp" ps4_live/source/main_v05.h
+          sed -i 's/"main_v05.cpp"/"main_v05.h"/' ps4_live/source/main.c
           sed -i 's/ -lkernel/ -lkernel -lSceNet -lSceGnmDriver -lSceVideoOut/' ps4_live/Makefile
 
       - name: Compilar PRX
