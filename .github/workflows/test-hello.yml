@@ -37,18 +37,85 @@ jobs:
           test -n "$TOOL"
           echo "OO_PS4_TOOLCHAIN=$(dirname "$TOOL")" >> "$GITHUB_ENV"
 
-      - name: Adicionar interface PS4 LIVE
+      - name: Integrar controle PS4 LIVE
         run: |
-          cp src/main.cpp "$OO_PS4_TOOLCHAIN/samples/graphics/graphics/main.cpp"
+          export TARGET="$OO_PS4_TOOLCHAIN/samples/input/input/main.cpp"
+
+          python3 <<'PY'
+          import os
+          from pathlib import Path
+
+          code = Path("src/main.cpp").read_text()
+
+          code = '#include "controller.h"\n' + code
+
+          code = code.replace(
+              'int frameID = 0;',
+              'int frameID = 0;\nbool testActive = false;'
+          )
+
+          code = code.replace(
+              'scene->FrameBufferClear();',
+              '''
+              auto controller = new Controller();
+
+              if (!controller->Init(-1))
+              {
+                  for (;;);
+              }
+
+              scene->FrameBufferClear();
+              '''
+          )
+
+          code = code.replace(
+              'drawInterface(scene);',
+              '''
+              if (controller->XPressed())
+                  testActive = true;
+
+              if (controller->CirclePressed())
+                  testActive = false;
+
+              drawInterface(scene);
+              '''
+          )
+
+          code = code.replace(
+              '"V03 ALPHA"', '"V04 ALPHA"'
+          )
+
+          code = code.replace(
+              'Color button = {95, 30, 170};',
+              'Color button = testActive ? Color{20, 110, 50} : Color{95, 30, 170};'
+          )
+
+          code = code.replace(
+              '"INICIAR TRANSMISSAO"',
+              'testActive ? "TESTE ATIVADO" : "X INICIAR TESTE"'
+          )
+
+          code = code.replace(
+              '"CAPTURA EM DESENVOLVIMENTO"',
+              'testActive ? "O CANCELAR TESTE" : "CAPTURA EM DESENVOLVIMENTO"'
+          )
+
+          code = code.replace(
+              '"OFFLINE"',
+              'testActive ? "TESTE ATIVO" : "OFFLINE"'
+          )
+
+          Path(os.environ["TARGET"]).write_text(code)
+          PY
 
       - name: Compilar PS4 LIVE
         run: |
-          cd "$OO_PS4_TOOLCHAIN/samples/graphics"
+          cd "$OO_PS4_TOOLCHAIN/samples/input"
           make
 
       - name: Disponibilizar PKG
         uses: actions/upload-artifact@v4
         with:
-          name: PS4-LIVE-V02
-          path: /tmp/openorbis/**/samples/graphics/**/*.pkg
+          name: PS4-LIVE-V04
+          path: /tmp/openorbis/**/samples/input/**/*.pkg
           if-no-files-found: error
