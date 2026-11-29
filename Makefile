@@ -1,6 +1,6 @@
 # PS4 LIVE — Makefile inicial baseado no fluxo de samples OpenOrbis.
 TITLE := PS4 LIVE
-VERSION := 0.1.0
+VERSION := 01.00
 TITLE_ID := PLIV00001
 CONTENT_ID := IV0000-PLIV00001_00-PS4LIVEAPP000001
 
@@ -54,7 +54,9 @@ sce_sys/param.sfo:
 	$(BIN)/PkgTool.Core sfo_setentry $@ TITLE --type Utf8 --maxsize 128 --value '$(TITLE)'
 	$(BIN)/PkgTool.Core sfo_setentry $@ TITLE_ID --type Utf8 --maxsize 12 --value '$(TITLE_ID)'
 	$(BIN)/PkgTool.Core sfo_setentry $@ VERSION --type Utf8 --maxsize 8 --value '$(VERSION)'
-
+	$(BIN)/PkgTool.Core sfo_setentry $@ ATTRIBUTE --type Integer --maxsize 4 --value 0
+	$(BIN)/PkgTool.Core sfo_setentry $@ DOWNLOAD_DATA_SIZE --type Integer --maxsize 4 --value 0
+	$(BIN)/PkgTool.Core sfo_setentry $@ SYSTEM_VER --type Integer --maxsize 4 --value 0
 pkg.gp4: eboot.bin sce_sys/param.sfo sce_sys/icon0.png
 	$(BIN)/create-gp4 -out $@ --content-id=$(CONTENT_ID) --files "$^"
 
