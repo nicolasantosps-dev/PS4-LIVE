@@ -1,0 +1,41 @@
+name: PS4 LIVE - Plugin SDK Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Baixar projeto
+        uses: actions/checkout@v4
+
+      - name: Instalar dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm lld make curl git
+
+      - name: Baixar OpenOrbis
+        run: |
+          curl -fL https://github.com/illusion0001/OpenOrbis-PS4-Toolchain/releases/latest/download/toolchain.tar.gz | tar xz
+          echo "OO_PS4_TOOLCHAIN=$GITHUB_WORKSPACE/OpenOrbis/PS4Toolchain" >> "$GITHUB_ENV"
+
+      - name: Baixar GoldHEN SDK
+        run: |
+          git clone https://github.com/GoldHEN/GoldHEN_Plugins_SDK.git sdk
+
+      - name: Compilar SDK
+        run: |
+          cd sdk
+          make
+          make install
+
+      - name: Verificar arquivos
+        run: |
+          ls -la plugin
+          ls -la sdk
+          echo "SDK compilado com sucesso"
