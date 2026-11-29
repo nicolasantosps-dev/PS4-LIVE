@@ -43,7 +43,10 @@ jobs:
           #include <errno.h>
           #include <netinet/in.h>
           #include <sys/socket.h>
+          #include <sys/time.h>
           #include <arpa/inet.h>
+          #include <sstream>
+
           #include "../../_common/log.h"
 
           std::stringstream debugLogStream;
@@ -51,9 +54,12 @@ jobs:
           int main()
           {
               int server = socket(AF_INET, SOCK_STREAM, 0);
-              if (server < 0) return 1;
+
+              if (server < 0)
+                  return 1;
 
               int opt = 1;
+
               setsockopt(server, SOL_SOCKET, SO_REUSEADDR,
                          &opt, sizeof(opt));
 
@@ -102,9 +108,11 @@ jobs:
               for (;;)
               {
                   int client = accept(server, NULL, NULL);
-                  if (client < 0) continue;
 
-                  timeval timeout;
+                  if (client < 0)
+                      continue;
+
+                  struct timeval timeout;
                   timeout.tv_sec = 3;
                   timeout.tv_usec = 0;
 
@@ -112,6 +120,7 @@ jobs:
                              &timeout, sizeof(timeout));
 
                   char request[2048];
+
                   int received = recv(client, request,
                                       sizeof(request), 0);
 
@@ -124,7 +133,10 @@ jobs:
                       {
                           int n = send(client, response + sent,
                                        total - sent, 0);
-                          if (n <= 0) break;
+
+                          if (n <= 0)
+                              break;
+
                           sent += n;
                       }
                   }
