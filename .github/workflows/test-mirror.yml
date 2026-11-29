@@ -1,0 +1,175 @@
+name: PS4 LIVE - Mirror Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Baixar projeto
+        uses: actions/checkout@v4
+
+      - name: Instalar dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld make curl python3-yaml
+
+      - name: Baixar OpenOrbis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/openorbis
+          gh release download v0.5.4 \
+            --repo OpenOrbis/OpenOrbis-PS4-Toolchain \
+            --pattern '*.tar.gz' \
+            --dir /tmp/openorbis
+
+          for file in /tmp/openorbis/*.tar.gz; do
+            tar -xzf "$file" -C /tmp/openorbis
+          done
+
+          TOOL=$(find /tmp/openorbis -name link.x -print -quit)
+          test -n "$TOOL"
+          echo "OO_PS4_TOOLCHAIN=$(dirname "$TOOL")" >> "$GITHUB_ENV"
+
+      - name: Recuperar codigo da V07
+        run: |
+          python3 <<'PY'
+          import yaml
+          import subprocess
+
+          with open(".github/workflows/test-realtime.yml") as f:
+              workflow = yaml.safe_load(f)
+
+          steps = workflow["jobs"]["build"]["steps"]
+
+          for name in ["Baixar codificador JPEG",
+                       "Criar servidor em tempo real"]:
+              step = next(s for s in steps if s.get("name") == name)
+              subprocess.run(["bash", "-e", "-c", step["run"]], check=True)
+          PY
+
+      - name: Integrar renderizacao grafica
+        run: |
+          python3 <<'PY'
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["OO_PS4_TOOLCHAIN"])
+          src = root / "samples/networking/networking"
+
+          code = (src / "main.cpp").read_text()
+
+          code = code.replace(
+              '#include "../../_common/log.h"',
+              '#include "../../_common/log.h"\n'
+              '#include "../../_common/graphics.h"'
+          )
+
+          code = code.replace(
+              '#define PORT 9027',
+              '#define PORT 9028'
+          )
+
+          code = code.replace(
+              'static bool overflow = false;',
+              '''static bool overflow = false;
+          static Scene2D* scene = nullptr;
+          static int frameID = 0;
+
+          void drawTV()
+          {
+              for (int y = 0; y < 1080; y++)
+              {
+                  for (int x = 0; x < 1920; x++)
+                  {
+                      int sx = x / 6;
+                      int sy = y / 6;
+                      int p = (sy * 320 + sx) * 3;
+
+                      Color color = {
+                          pixels[p],
+                          pixels[p+1],
+                          pixels[p+2]
+                      };
+
+                      scene->DrawPixel(x, y, color);
+                  }
+              }
+
+              scene->SubmitFlip(frameID);
+              scene->FrameWait(frameID);
+              scene->FrameBufferSwap();
+              frameID++;
+          }
+          '''
+          )
+
+          code = code.replace(
+              'signal(SIGPIPE, SIG_IGN);',
+              '''signal(SIGPIPE, SIG_IGN);
+
+              scene = new Scene2D(1920, 1080, 4);
+
+              if (!scene->Init(0xC000000, 2))
+                  return 1;
+
+              scene->FrameBufferClear();
+
+              generateFrame(0);
+              drawTV();
+              '''
+          )
+
+          code = code.replace(
+              'generateFrame(frame++);',
+              'generateFrame(frame++);\n'
+              '                drawTV();'
+          )
+
+          code = code.replace(
+              'REAL TIME VIDEO V0.7',
+              'MIRROR TEST V0.8'
+          )
+
+          code = code.replace(
+              'Codificacao JPEG em tempo real',
+              'Imagem sincronizada com o PS4'
+          )
+
+          assert 'drawTV();' in code
+          assert '#define PORT 9028' in code
+
+          (src / "main.cpp").write_text(code)
+
+          makefile = root / "samples/networking/Makefile"
+          lines = makefile.read_text().splitlines()
+
+          for i, line in enumerate(lines):
+              if line.startswith("LIBS") and ":=" in line:
+                  if "-lSceVideoOut" not in line:
+                      lines[i] += " -lSceVideoOut"
+
+          makefile.write_text("\n".join(lines) + "\n")
+          PY
+
+      - name: Compilar Mirror Test
+        run: |
+          cd "$OO_PS4_TOOLCHAIN/samples/networking"
+
+          make TITLE="PS4 LIVE Mirror Test" \
+            TITLE_ID=PLIV00008 \
+            CONTENT_ID=IV0000-PLIV00008_00-PS4LIVEVIDEO0003 \
+            VERSION=01.00
+
+      - name: Disponibilizar PKG
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-LIVE-MIRROR-V08
+          path: /tmp/openorbis/**/samples/networking/**/*.pkg
+          if-no-files-found: error
