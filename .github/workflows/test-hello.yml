@@ -39,3 +39,14 @@ jobs:
           git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git /tmp/source
           find /tmp/source /tmp/openorbis -iname '*hello*'
           find /tmp/source /tmp/openorbis -iname 'Makefile'
+      - name: Compilar Hello World
+        run: |
+          cd "$OO_PS4_TOOLCHAIN/samples/hello_world"
+          make
+
+      - name: Disponibilizar Hello World
+        uses: actions/upload-artifact@v4
+        with:
+          name: HELLO-WORLD-PKG
+          path: /tmp/openorbis/**/*.pkg
+          if-no-files-found: error
